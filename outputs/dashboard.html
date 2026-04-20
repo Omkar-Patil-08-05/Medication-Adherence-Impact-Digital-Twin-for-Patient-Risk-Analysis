@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medication Adherence Digital Twin Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0f1117;color:#e2e8f0;line-height:1.5}
+header{background:#1a1d27;padding:16px 24px;border-bottom:1px solid #2d3148;
+        display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:18px;font-weight:600;color:#a5b4fc}
+.badge{font-size:11px;padding:3px 8px;border-radius:12px;background:#2d3148;color:#94a3b8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:20px}
+.card{background:#1a1d27;border:1px solid #2d3148;border-radius:10px;padding:16px}
+.card h3{font-size:13px;font-weight:500;color:#94a3b8;margin-bottom:12px}
+.chart-wrap{position:relative;height:200px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:0 20px}
+.metric{background:#1a1d27;border:1px solid #2d3148;border-radius:8px;padding:12px;text-align:center}
+.metric .val{font-size:22px;font-weight:600;color:#a5b4fc}
+.metric .lbl{font-size:11px;color:#64748b;margin-top:3px}
+.patient-body{position:relative;width:220px;margin:0 auto}
+.patient-body svg{width:100%}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.7;transform:scale(1.15)}}
+@keyframes pulse-slow{0%,100%{opacity:0.9}50%{opacity:0.5}}
+.heart-beat{animation:pulse 1.2s ease-in-out infinite;transform-origin:7px 7px}
+.heart-beat-slow{animation:pulse-slow 2s ease-in-out infinite;transform-origin:7px 7px}
+.color-legend{display:flex;justify-content:center;gap:12px;margin-top:8px;font-size:10px;color:#64748b}
+.legend-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:3px;vertical-align:middle}
+.insight-card{background:#1a1d27;border-left:3px solid #7F77DD;border-radius:0 8px 8px 0;
+               padding:12px 14px;margin-bottom:10px}
+.insight-title{font-size:13px;font-weight:500;color:#a5b4fc;margin-bottom:4px}
+.insight-body{font-size:12px;color:#94a3b8;line-height:1.5}
+.insight-stat{font-size:11px;color:#64748b;margin-top:4px;font-family:monospace}
+.full{grid-column:1/-1}
+.alert-badge{background:#3d1515;color:#f87171;font-size:11px;padding:2px 6px;
+              border-radius:4px;margin-left:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Medication Adherence Digital Twin</h1>
+  <div style="display:flex;gap:8px">
+    <span class="badge">30-day simulation</span>
+    <span class="badge">Monte Carlo: 50 patients</span>
+    
+  </div>
+</header>
+
+<div class="metrics" style="margin-top:16px">
+  <div class="metric"><div class="val">116</div><div class="lbl">Mean SBP (mmHg)</div></div>
+  <div class="metric"><div class="val">93%</div><div class="lbl">Mean adherence</div></div>
+  <div class="metric"><div class="val">0.36</div><div class="lbl">Avg risk score</div></div>
+  <div class="metric"><div class="val">0h</div><div class="lbl">Median BP recovery</div></div>
+</div>
+
+<div class="grid">
+  <!-- Blood pressure time series -->
+  <div class="card">
+    <h3>Blood Pressure — 30-day trace <span style="font-size:11px;color:#64748b">(gold bars = missed doses)</span></h3>
+    <div class="chart-wrap"><canvas id="bpChart"></canvas></div>
+  </div>
+
+  <!-- BioGears scenario comparison -->
+  <div class="card">
+    <h3>BioGears Scenario Comparison</h3>
+    <div class="chart-wrap"><canvas id="bgChart"></canvas></div>
+  </div>
+
+  <!-- HR + drug concentration -->
+  <div class="card">
+    <h3>Heart Rate &amp; Drug Concentration</h3>
+    <div class="chart-wrap"><canvas id="hrChart"></canvas></div>
+  </div>
+
+  <!-- Monte Carlo scatter -->
+  <div class="card">
+    <h3>Monte Carlo — Adherence vs Mean SBP</h3>
+    <div class="chart-wrap"><canvas id="mcChart"></canvas></div>
+  </div>
+
+  <!-- Risk distribution -->
+  <div class="card">
+    <h3>Monte Carlo — Risk Score Distribution</h3>
+    <div class="chart-wrap"><canvas id="riskHist"></canvas></div>
+  </div>
+
+  <!-- 2D patient body -->
+  <div class="card">
+    <h3>Patient Digital Twin — State Map</h3>
+    <div class="patient-body">
+      <svg viewBox="0 0 140 280" xmlns="http://www.w3.org/2000/svg">
+        <!-- Head -->
+        <circle cx="70" cy="28" r="22" fill="#2d3148" stroke="#4a5180" stroke-width="1.5"/>
+        <!-- Neck -->
+        <rect x="63" y="48" width="14" height="12" fill="#2d3148"/>
+        <!-- Body torso -->
+        <rect x="35" y="58" width="70" height="90" rx="10" fill="#1f2235" stroke="#4a5180" stroke-width="1.5"/>
+
+        <!-- HEART — color from BioGears htn_missed SBP vs baseline -->
+        <!-- BioGears mode badge -->
+        <rect x="25" y="50" width="90" height="12" rx="4"
+              fill="#1a1d27"
+              opacity="0.8"/>
+        <text x="70" y="59" text-anchor="middle" fill="white" font-size="5.5" font-weight="bold">
+          BioGears: mock
+        </text>
+
+        <g transform="translate(65,68)"
+           class="">
+          <path d="M9,4 C7,-1 0,-1 0,4 C0,9 9,16 9,16 C9,16 18,9 18,4 C18,-1 11,-1 9,4 Z"
+                fill="#378add"
+                opacity="0.95"/>
+        </g>
+        <!-- BioGears HR from adverse scenario shown near heart -->
+        <text x="70" y="92" text-anchor="middle" fill="#64748b" font-size="5">
+          HR 78.1 bpm
+        </text>
+
+        <!-- KIDNEYS — color from BioGears missed-dose SBP -->
+        <ellipse cx="53" cy="115" rx="7" ry="10"
+                 fill="#e24b4a"
+                 opacity="0.85"/>
+        <ellipse cx="87" cy="115" rx="7" ry="10"
+                 fill="#e24b4a"
+                 opacity="0.85"/>
+        <text x="70" y="132" text-anchor="middle" fill="#64748b" font-size="5.5">Kidneys</text>
+        <!-- BioGears SBP from missed scenario -->
+        <text x="70" y="141" text-anchor="middle" fill="#94a3b8" font-size="5">
+          Missed SBP: 131.8
+        </text>
+
+        <!-- BP reading from simulation -->
+        <text x="70" y="152" text-anchor="middle" fill="#a5b4fc" font-size="7" font-weight="bold">BP (sim)</text>
+        <text x="70" y="162" text-anchor="middle" fill="#e2e8f0" font-size="7.5" font-weight="bold">118/73</text>
+
+        <!-- Arms -->
+        <rect x="10" y="60" width="22" height="14" rx="7" fill="#1f2235" stroke="#4a5180" stroke-width="1"/>
+        <rect x="108" y="60" width="22" height="14" rx="7" fill="#1f2235" stroke="#4a5180" stroke-width="1"/>
+
+        <!-- Legs -->
+        <rect x="38" y="150" width="24" height="100" rx="8" fill="#1f2235" stroke="#4a5180" stroke-width="1.5"/>
+        <rect x="78" y="150" width="24" height="100" rx="8" fill="#1f2235" stroke="#4a5180" stroke-width="1.5"/>
+
+        <!-- LEFT BAR — Adherence (green/amber/red) -->
+        <rect x="0" y="58" width="8" height="90" rx="4" fill="#1a1d27" stroke="#2d3148" stroke-width="0.5"/>
+        <rect x="0" y="58" width="8"
+              height="83.6"
+              rx="4"
+              fill="#1D9E75"/>
+        <text x="4" y="100" text-anchor="middle" fill="white" font-size="5.5"
+              transform="rotate(-90 4 100)">Adherence</text>
+        <text x="4" y="155" text-anchor="middle" fill="#94a3b8" font-size="6">93%</text>
+
+        <!-- RIGHT BAR — Risk (green/amber/red) -->
+        <rect x="132" y="58" width="8" height="90" rx="4" fill="#1a1d27" stroke="#2d3148" stroke-width="0.5"/>
+        <rect x="132" y="58" width="8"
+              height="32.0"
+              rx="4"
+              fill="#BA7517"/>
+        <text x="136" y="100" text-anchor="middle" fill="white" font-size="5.5"
+              transform="rotate(90 136 100)">Risk</text>
+        <text x="136" y="155" text-anchor="middle" fill="#94a3b8" font-size="6">0.36</text>
+
+        <!-- Status label at bottom -->
+        <text x="70" y="260" text-anchor="middle"
+              fill="#1D9E75"
+              font-size="8" font-weight="bold">
+          STABLE
+        </text>
+      </svg>
+      <div class="color-legend">
+        <span><span class="legend-dot" style="background:#1D9E75"></span>Low / Good</span>
+        <span><span class="legend-dot" style="background:#BA7517"></span>Moderate</span>
+        <span><span class="legend-dot" style="background:#e24b4a"></span>High / Crisis</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Insights full width -->
+  <div class="card full">
+    <h3>Analytics Insights</h3>
+    <div class="insight-card"><div class="insight-title">Adherence inversely correlates with mean SBP</div><div class="insight-body">Pearson r = 0.27 (p = 0.061). Each 10% drop in adherence rate is associated with a 32.9 mmHg rise in mean SBP.</div><div class="insight-stat">r = 0.27, p = 0.061</div></div><div class="insight-card"><div class="insight-title">High-risk patients have elevated crisis probability</div><div class="insight-body">High-adherence-risk patients: P(crisis) = 0.0%. Low-risk patients: P(crisis) = 0.0%. Risk ratio ≈ 0.0×.</div><div class="insight-stat">RR ≈ 0.0</div></div><div class="insight-card"><div class="insight-title">Cumulative BP load follows heavy-tailed distribution</div><div class="insight-body">Median BP load = 802.5 mmHg·h; IQR [100.0, 1777.9]. The top 10% of patients carry 2616.9 mmHg·h, suggesting targeted intervention for high-burden patients.</div><div class="insight-stat">Median = 802.5 mmHg·h</div></div><div class="insight-card"><div class="insight-title">Median BP recovery time after missed dose</div><div class="insight-body">Median recovery time = 0.0 h. 10th percentile = 0.0 h; 90th = 24.0 h. Supports once-daily monitoring protocol after any missed dose.</div><div class="insight-stat">Median = 0.0 h</div></div>
+  </div>
+</div>
+
+<script>
+const t = ["Day 0:00", "Day 0:04", "Day 0:08", "Day 0:12", "Day 0:16", "Day 0:20", "Day 1:00", "Day 1:04", "Day 1:08", "Day 1:12", "Day 1:16", "Day 1:20", "Day 2:00", "Day 2:04", "Day 2:08", "Day 2:12", "Day 2:16", "Day 2:20", "Day 3:00", "Day 3:04", "Day 3:08", "Day 3:11", "Day 3:15", "Day 3:19", "Day 3:23", "Day 4:03", "Day 4:07", "Day 4:11", "Day 4:15", "Day 4:19", "Day 4:23", "Day 5:03", "Day 5:07", "Day 5:11", "Day 5:15", "Day 5:19", "Day 5:23", "Day 6:03", "Day 6:07", "Day 6:11", "Day 6:15", "Day 6:19", "Day 6:23", "Day 7:03", "Day 7:07", "Day 7:11", "Day 7:15", "Day 7:19", "Day 7:23", "Day 8:03", "Day 8:07", "Day 8:11", "Day 8:15", "Day 8:19", "Day 8:23", "Day 9:03", "Day 9:07", "Day 9:11", "Day 9:15", "Day 9:19", "Day 9:23", "Day 10:03", "Day 10:07", "Day 10:11", "Day 10:15", "Day 10:19", "Day 10:23", "Day 11:03", "Day 11:07", "Day 11:11", "Day 11:15", "Day 11:19", "Day 11:23", "Day 12:03", "Day 12:07", "Day 12:11", "Day 12:15", "Day 12:19", "Day 12:23", "Day 13:03", "Day 13:07", "Day 13:11", "Day 13:15", "Day 13:19", "Day 13:23", "Day 14:03", "Day 14:07", "Day 14:11", "Day 14:15", "Day 14:19", "Day 14:23", "Day 15:03", "Day 15:07", "Day 15:11", "Day 15:15", "Day 15:19", "Day 15:23", "Day 16:03", "Day 16:07", "Day 16:11", "Day 16:15", "Day 16:19", "Day 16:23", "Day 17:03", "Day 17:07", "Day 17:11", "Day 17:15", "Day 17:19", "Day 17:23", "Day 18:03", "Day 18:07", "Day 18:11", "Day 18:14", "Day 18:18", "Day 18:22", "Day 19:02", "Day 19:06", "Day 19:10", "Day 19:14", "Day 19:18", "Day 19:22", "Day 20:02", "Day 20:06", "Day 20:10", "Day 20:14", "Day 20:18", "Day 20:22", "Day 21:02", "Day 21:06", "Day 21:10", "Day 21:14", "Day 21:18", "Day 21:22", "Day 22:02", "Day 22:06", "Day 22:10", "Day 22:14", "Day 22:18", "Day 22:22", "Day 23:02", "Day 23:06", "Day 23:10", "Day 23:14", "Day 23:18", "Day 23:22", "Day 24:02", "Day 24:06", "Day 24:10", "Day 24:14", "Day 24:18", "Day 24:22", "Day 25:02", "Day 25:06", "Day 25:10", "Day 25:14", "Day 25:18", "Day 25:22", "Day 26:02", "Day 26:06", "Day 26:10", "Day 26:14", "Day 26:18", "Day 26:22", "Day 27:02", "Day 27:06", "Day 27:10", "Day 27:14", "Day 27:18", "Day 27:22", "Day 28:02", "Day 28:06", "Day 28:10", "Day 28:14", "Day 28:18", "Day 28:22", "Day 29:02", "Day 29:06", "Day 29:10", "Day 29:14", "Day 29:18", "Day 29:22"];
+const sbp = [151.2, 153.5, 132.9, 105.9, 107.4, 125.9, 135.6, 134.5, 120.6, 93.8, 93.9, 125.0, 141.6, 142.2, 122.0, 90.8, 90.1, 113.5, 130.4, 138.7, 136.3, 92.1, 88.6, 105.0, 123.3, 143.7, 132.8, 127.0, 126.5, 135.2, 147.8, 157.4, 147.1, 100.6, 102.8, 114.4, 137.4, 152.2, 133.3, 96.2, 85.0, 102.4, 126.5, 136.7, 129.0, 96.4, 85.0, 108.0, 135.0, 152.5, 143.7, 107.7, 87.2, 108.8, 129.0, 139.0, 134.4, 86.2, 87.1, 112.1, 131.7, 140.7, 140.5, 106.7, 85.1, 105.8, 134.6, 142.0, 132.4, 97.6, 88.6, 105.1, 126.3, 133.7, 123.0, 85.0, 85.2, 105.8, 130.4, 138.9, 139.5, 103.2, 90.9, 117.3, 145.2, 153.4, 136.2, 97.3, 86.7, 97.1, 128.3, 144.9, 140.5, 94.0, 94.2, 106.5, 132.0, 151.7, 141.1, 100.1, 89.8, 107.0, 129.2, 143.0, 134.9, 95.8, 89.7, 113.5, 145.6, 151.1, 138.1, 128.9, 93.2, 97.2, 116.9, 127.4, 144.8, 109.6, 88.0, 107.1, 126.2, 142.2, 137.8, 102.5, 90.0, 107.0, 132.5, 148.8, 142.5, 107.8, 90.7, 109.1, 117.4, 139.0, 142.8, 112.8, 104.3, 107.7, 123.3, 133.2, 130.1, 95.0, 87.7, 101.7, 123.0, 143.3, 143.0, 112.9, 88.8, 107.4, 123.0, 131.6, 137.3, 108.7, 88.4, 96.7, 136.6, 150.8, 143.7, 105.1, 85.0, 94.3, 122.4, 136.9, 135.7, 106.8, 87.9, 99.7, 118.9, 137.4, 136.0, 97.3, 86.1, 95.0, 131.1, 134.3, 123.8, 91.8, 85.0, 102.2, 121.5];
+const dbp = [88.2, 89.1, 81.5, 67.4, 65.8, 67.6, 75.5, 80.5, 80.5, 76.8, 70.6, 74.3, 77.0, 84.0, 84.8, 73.4, 66.0, 69.6, 72.6, 73.6, 76.9, 71.8, 65.4, 68.0, 69.3, 76.6, 84.8, 83.3, 88.6, 84.5, 87.3, 83.4, 87.8, 72.9, 66.6, 74.1, 80.6, 84.0, 81.2, 69.7, 67.0, 73.5, 84.7, 86.1, 82.7, 72.2, 61.3, 67.4, 71.8, 77.1, 83.7, 71.0, 64.8, 73.4, 78.6, 82.4, 87.8, 68.8, 66.9, 72.5, 73.1, 77.0, 77.5, 61.5, 64.9, 72.2, 70.7, 80.1, 81.6, 70.1, 63.4, 67.6, 71.7, 77.8, 85.5, 67.0, 59.4, 70.6, 78.6, 83.4, 84.7, 73.1, 70.4, 78.3, 84.4, 81.7, 82.3, 69.0, 62.5, 68.5, 69.3, 75.6, 78.8, 65.7, 62.9, 66.9, 75.2, 78.8, 82.1, 67.5, 61.8, 68.3, 71.3, 75.0, 77.2, 64.4, 62.4, 69.4, 70.1, 74.8, 79.5, 86.4, 66.2, 64.4, 72.7, 76.2, 84.8, 71.5, 70.8, 71.4, 75.4, 82.7, 81.7, 64.9, 64.7, 71.1, 70.0, 79.7, 81.6, 67.7, 64.0, 65.2, 71.3, 73.9, 75.8, 67.0, 61.7, 58.2, 65.0, 69.9, 84.1, 70.4, 69.0, 71.6, 74.6, 77.8, 85.1, 68.6, 59.9, 59.3, 62.4, 70.9, 75.6, 65.6, 63.4, 67.9, 70.3, 72.8, 72.2, 65.0, 59.2, 64.5, 71.7, 73.3, 77.9, 67.3, 60.6, 69.3, 72.6, 75.6, 83.7, 73.7, 66.3, 73.0, 77.3, 83.9, 90.0, 76.6, 71.6, 79.5, 74.8];
+const hr = [78.8, 81.7, 77.7, 79.6, 77.8, 82.7, 81.7, 74.4, 79.0, 89.8, 84.2, 80.6, 77.8, 77.3, 79.8, 68.8, 82.0, 74.9, 79.8, 85.8, 79.4, 85.3, 76.9, 80.1, 77.3, 83.2, 83.0, 81.3, 86.3, 81.3, 73.3, 76.0, 74.3, 75.2, 70.2, 70.8, 76.4, 71.1, 78.4, 81.8, 81.0, 85.8, 80.7, 80.1, 77.6, 80.4, 75.6, 70.1, 73.5, 73.8, 72.8, 76.9, 86.2, 81.5, 80.3, 81.6, 75.7, 69.7, 73.2, 77.4, 82.7, 79.1, 80.4, 79.7, 79.2, 76.5, 79.5, 79.9, 84.1, 76.6, 77.5, 72.0, 77.1, 72.6, 74.6, 74.8, 78.4, 77.4, 76.6, 81.4, 82.2, 82.9, 77.3, 78.6, 82.2, 83.0, 74.5, 79.9, 79.8, 78.5, 74.4, 79.2, 76.9, 79.9, 79.4, 83.7, 81.0, 83.0, 78.6, 81.4, 71.2, 79.8, 76.6, 73.7, 67.3, 67.7, 69.7, 81.7, 83.7, 73.5, 70.5, 67.4, 72.2, 69.4, 75.2, 79.7, 82.1, 81.5, 83.1, 85.4, 80.8, 79.5, 76.9, 78.1, 78.0, 77.2, 75.2, 79.7, 84.1, 75.4, 76.2, 79.2, 75.2, 78.2, 83.0, 78.4, 76.1, 79.0, 75.3, 74.4, 76.7, 70.3, 72.4, 70.9, 75.1, 80.1, 70.1, 76.6, 82.0, 82.1, 83.5, 75.5, 79.8, 79.7, 76.4, 73.0, 68.3, 74.9, 80.5, 81.2, 77.2, 82.9, 86.7, 83.9, 82.5, 76.4, 74.6, 77.2, 76.9, 72.1, 73.3, 81.1, 77.7, 86.3, 84.5, 80.7, 77.2, 76.8, 76.9, 77.3, 74.4];
+const conc = [0.0, 0.0, 5.601, 3.57, 2.276, 1.451, 0.925, 0.59, 4.579, 2.919, 1.861, 1.186, 0.756, 0.482, 5.908, 3.766, 2.401, 1.531, 0.976, 0.622, 0.397, 4.752, 3.029, 1.931, 1.231, 0.785, 0.506, 0.322, 0.206, 0.131, 0.084, 0.053, 0.034, 4.017, 2.561, 1.633, 1.041, 0.664, 0.423, 4.265, 2.719, 1.733, 1.105, 0.704, 0.449, 4.282, 2.73, 1.74, 1.109, 0.707, 0.451, 4.283, 2.731, 1.741, 1.11, 0.707, 0.451, 4.283, 2.731, 1.741, 1.11, 0.707, 0.451, 4.283, 2.731, 1.741, 1.11, 0.707, 0.451, 4.283, 2.731, 1.741, 1.11, 0.707, 0.451, 4.283, 2.731, 1.741, 1.11, 0.707, 0.451, 3.389, 2.16, 1.377, 0.878, 0.56, 0.357, 4.223, 2.692, 1.716, 1.094, 0.698, 0.445, 4.279, 2.728, 1.739, 1.109, 0.707, 0.451, 4.283, 2.73, 1.741, 1.11, 0.707, 0.451, 4.283, 2.731, 1.741, 1.11, 0.707, 0.451, 0.32, 4.2, 2.677, 1.707, 1.088, 0.694, 4.916, 3.134, 1.998, 1.274, 0.812, 0.518, 4.802, 3.061, 1.951, 1.244, 0.793, 0.506, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242, 0.792, 0.505, 4.794, 3.056, 1.948, 1.242];
+const missedDays = [4];
+const mcRisk = [0.158, 0.516, 0.149, 0.061, 0.0, 0.528, 0.129, 0.006, 0.555, 0.176, 0.171, 0.54, 0.561, 0.489, 0.0, 0.452, 0.532, 0.521, 0.19, 0.0, 0.473, 0.519, 0.514, 0.223, 0.538, 0.566, 0.541, 0.502, 0.501, 0.147, 0.52, 0.0, 0.214, 0.009, 0.539, 0.48, 0.22, 0.505, 0.511, 0.531, 0.226, 0.52, 0.54, 0.521, 0.0, 0.514, 0.156, 0.474, 0.492, 0.532];
+const mcAdh = [0.767, 0.867, 1.0, 0.967, 0.9, 1.0, 0.967, 1.0, 1.0, 0.833, 0.933, 1.0, 0.867, 1.0, 0.733, 1.0, 1.0, 0.933, 0.9, 0.867, 1.0, 0.767, 0.967, 1.0, 1.0, 0.833, 0.933, 0.8, 0.867, 0.833, 1.0, 0.933, 0.933, 1.0, 0.767, 1.0, 0.9, 1.0, 1.0, 0.933, 1.0, 1.0, 0.667, 1.0, 1.0, 1.0, 0.767, 1.0, 1.0, 1.0];
+const mcSbp = [100.3, 120.8, 115.4, 106.9, 103.4, 127.2, 101.7, 106.0, 137.5, 92.6, 114.7, 127.9, 130.1, 113.4, 100.8, 114.5, 132.6, 124.7, 94.9, 102.3, 117.6, 124.8, 130.5, 116.1, 126.7, 130.4, 129.2, 123.0, 121.0, 87.4, 127.2, 101.5, 107.7, 105.5, 120.9, 113.7, 107.7, 125.3, 119.3, 131.0, 112.4, 125.4, 124.9, 122.6, 101.0, 121.2, 88.5, 116.0, 119.8, 126.3];
+const bgScen = ["baseline", "htn_treated", "htn_missed", "adverse_oedema"];
+const bgSbp = [119.8, 105.8, 131.8, 119.8];
+const bgHr = [72.1, 70.1, 76.6, 78.1];
+
+// BP Chart
+new Chart(document.getElementById('bpChart'), {
+  type:'line',
+  data: {labels:t,
+    datasets:[
+      {label:'SBP',data:sbp,borderColor:'#E24B4A',borderWidth:1.5,pointRadius:0,tension:0.3},
+      {label:'DBP',data:dbp,borderColor:'#378ADD',borderWidth:1.2,pointRadius:0,tension:0.3},
+      {label:'SBP threshold',data:Array(t.length).fill(140),borderColor:'#E24B4A',
+        borderWidth:0.8,borderDash:[4,4],pointRadius:0}
+    ]
+  },
+  options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+    scales:{x:{ticks:{color:'#64748b',maxTicksLimit:8,font:{size:10}},
+               grid:{color:'#1e2130'}},
+             y:{ticks:{color:'#64748b',font:{size:10}},
+               grid:{color:'#1e2130'}}}
+  }
+});
+
+// BioGears comparison
+new Chart(document.getElementById('bgChart'), {
+  type:'bar',
+  data:{labels:bgScen,
+    datasets:[
+      {label:'SBP (mmHg)',data:bgSbp,backgroundColor:['#44556688','#1D9E7588','#E24B4A88','#BA751788']},
+      {label:'HR (bpm)',  data:bgHr, backgroundColor:['#445566','#1D9E75','#E24B4A','#BA7517']}
+    ]
+  },
+  options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+    scales:{x:{ticks:{color:'#64748b',font:{size:10}},grid:{color:'#1e2130'}},
+             y:{ticks:{color:'#64748b',font:{size:10}},grid:{color:'#1e2130'}}}
+  }
+});
+
+// HR + Concentration
+new Chart(document.getElementById('hrChart'), {
+  type:'line',
+  data:{labels:t,
+    datasets:[
+      {label:'HR (bpm)',data:hr,borderColor:'#1D9E75',borderWidth:1.5,pointRadius:0,yAxisID:'y1'},
+      {label:'Drug conc (ng/mL)',data:conc,borderColor:'#7F77DD',borderWidth:1.2,
+        borderDash:[4,4],pointRadius:0,yAxisID:'y2'}
+    ]
+  },
+  options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+    scales:{x:{ticks:{color:'#64748b',maxTicksLimit:8,font:{size:10}},grid:{color:'#1e2130'}},
+             y1:{position:'left',ticks:{color:'#64748b',font:{size:10}},grid:{color:'#1e2130'}},
+             y2:{position:'right',ticks:{color:'#7F77DD',font:{size:10}},
+                  grid:{drawOnChartArea:false}}}
+  }
+});
+
+// MC Scatter
+new Chart(document.getElementById('mcChart'), {
+  type:'scatter',
+  data:{datasets:[{
+    label:'Patients',
+    data:mcAdh.map((a,i)=>{return{x:a,y:mcSbp[i]}}) ,
+    backgroundColor:'#7F77DDaa',pointRadius:4
+  }]},
+  options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+    scales:{
+      x:{title:{display:true,text:'Adherence rate',color:'#64748b',font:{size:11}},
+          ticks:{color:'#64748b',font:{size:10}},grid:{color:'#1e2130'}},
+      y:{title:{display:true,text:'Mean SBP (mmHg)',color:'#64748b',font:{size:11}},
+          ticks:{color:'#64748b',font:{size:10}},grid:{color:'#1e2130'}}
+    }
+  }
+});
+
+// Risk histogram
+const bins = 10, mn=Math.min(...mcRisk), mx=Math.max(...mcRisk);
+const w=(mx-mn)/bins;
+const counts=Array(bins).fill(0);
+const blbls=[];
+for(let i=0;i<bins;i++) blbls.push((mn+i*w).toFixed(2));
+mcRisk.forEach(v=>{const bi=Math.min(Math.floor((v-mn)/w),bins-1);counts[bi]++;});
+new Chart(document.getElementById('riskHist'), {
+  type:'bar',
+  data:{labels:blbls,
+    datasets:[{label:'Patients',data:counts,backgroundColor:'#7F77DD88',borderColor:'#7F77DD',borderWidth:1}]
+  },
+  options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{x:{title:{display:true,text:'Risk score',color:'#64748b',font:{size:11}},
+                 ticks:{color:'#64748b',font:{size:10}},grid:{color:'#1e2130'}},
+             y:{ticks:{color:'#64748b',font:{size:10}},grid:{color:'#1e2130'}}}
+  }
+});
+</script>
+</body>
+</html>
